@@ -8,7 +8,7 @@ const P_ = () => PropertiesService.getScriptProperties();
 const SHEET_ = n => {
   const ss = SpreadsheetApp.openById(P_().getProperty('SSID'));
   let sh = ss.getSheetByName(n);
-  if (!sh && HEAD_[n]) { sh = ss.insertSheet(n); sh.getRange(1, 1, 1, HEAD_[n].length).setValues([HEAD_[n]]).setFontWeight('bold'); sh.setFrozenRows(1); if (n === 'wages' || n === 'deductions' || n === 'costs' || n === 'shifts') sh.getRange('A:A').setNumberFormat('@'); if (n === 'deductions') sh.getRange('E:E').setNumberFormat('@'); }
+  if (!sh && HEAD_[n]) { sh = ss.insertSheet(n); sh.getRange(1, 1, 1, HEAD_[n].length).setValues([HEAD_[n]]).setFontWeight('bold'); sh.setFrozenRows(1); if (n === 'wages' || n === 'deductions' || n === 'costs' || n === 'shifts') sh.getRange('A:A').setNumberFormat('@'); if (n === 'deductions') sh.getRange('E:E').setNumberFormat('@'); if (n === 'intake_req') sh.getRange('A:E').setNumberFormat('@'); }
   return sh;
 };
 const HEAD_ = {
@@ -25,6 +25,7 @@ const HEAD_ = {
   payees: ['br', 'supplier', 'account_name', 'bsb', 'acct', 'ref_mode', 'fixed_ref', 'bpay_biller', 'bpay_crn', 'note'],
   payers: ['entity', 'branches', 'bsb', 'acct'],
   staff: ['key', 'first', 'middle', 'last', 'gender', 'dob', 'email', 'phone', 'position', 'visa', 'address', 'tfn', 'bsb', 'acct', 'passport', 'super_abn', 'super_usi', 'super_acct', 'submitted', 'n_resp'],   // admin only: staff details taken from the Tax form responses
+  intake_req: ['at', 'by', 'week', 'br', 'kind', 'status', 'result'],   // "Read from Drive" requests from the Intake panel, waiting for Claude (status: queued | done | issue)
   pending: ['id', 'br', 'file', 'name', 'mime', 'at', 'by', 'sec', 'note', 'status', 'result'],   // manager uploads (invoices / receipts) waiting for Claude to read and register them
   digital: ['msg', 'att', 'date', 'supplier', 'inv_no', 'total', 'items', 'to', 'subject', 'from', 'file', 'mail_date', 'got', 'err']
 };
@@ -59,6 +60,8 @@ function route_(b) {
   if (b.a === 'inv_read') return invRead_(me, b);
   if (b.a === 'up_submit') return withLock_(() => upSubmit_(me, b));
   if (b.a === 'inv_img') return invImg_(me, b);
+  if (b.a === 'intake') return intake_(me, b);
+  if (b.a === 'intake_read') return withLock_(() => intakeRead_(me, b));
   throw new Error('Unknown action');
 }
 function withLock_(fn) {
@@ -592,5 +595,63 @@ function wageSave_(me, b) {
     else { if (v === null || v === '') v = ''; else { v = Number(v); if (!isFinite(v)) throw new Error('Invalid number for ' + k); } }
     sh.getRange(at, h.indexOf(k) + 1).setValue(v);
   });
+  return { ok: true };
+}
+
+
+/* ---------- intake status: what is in the Drive week folders (admin only) ---------- */
+/* Drive layout: <INTAKE_ROOT>/<BRANCH NAME>/<yyyy.MM.dd-yyyy.MM.dd>/{Timesheet, Sales Summary, Invoices}.
+   INTAKE_ROOT = Script Property (folder or shared-drive id); defaults to the AKLE shared drive. The script owner must be able to open it. */
+const INTAKE_BR_ = { WT: 'WATERLOO', LE: 'LEICHHARDT', BO: 'BOWRAL', GN: 'GLENORIE', TM: 'TURRAMURRA', CT: 'CAMPBELLTOWN' };
+const INTAKE_KIND_ = { ts: /time/i, sales: /sales/i, inv: /invoice/i };
+function weekLabel_(week) {
+  const d = new Date(week + 'T00:00:00+11:00'), e = new Date(d.getTime() + 6 * 864e5), f = x => Utilities.formatDate(x, 'Australia/Sydney', 'yyyy.MM.dd');
+  return f(d) + '-' + f(e);
+}
+function filesOf_(folder) {
+  const out = [], it = folder.getFiles();
+  while (it.hasNext() && out.length < 80) {
+    const f = it.next();
+    out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), size: f.getSize(), at: Utilities.formatDate(f.getDateCreated(), 'Australia/Sydney', "yyyy-MM-dd'T'HH:mm"), url: f.getUrl() });
+  }
+  return out;
+}
+function intake_(me, b) {
+  if (me.role !== 'admin') throw new Error('Admin only');
+  const week = String(b.week || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new Error('Invalid week');
+  const label = weekLabel_(week), out = { week, label, br: {}, req: [], err: '' };
+  let root;
+  try { root = DriveApp.getFolderById(P_().getProperty('INTAKE_ROOT') || '0AB6pRx0TYfSLUk9PVA'); }
+  catch (e) { out.err = 'The script owner cannot open the Drive root folder. Set Script Property INTAKE_ROOT.'; }
+  if (root) {
+    const bf = {}, it = root.getFolders();
+    while (it.hasNext()) { const f = it.next(); bf[f.getName().trim().toUpperCase()] = f; }
+    Object.keys(INTAKE_BR_).forEach(br => {
+      const o = { folder: false, week: false, ts: [], sales: [], inv: [] }, f = bf[INTAKE_BR_[br]];
+      if (f) {
+        o.folder = true;
+        const wi = f.getFoldersByName(label);
+        if (wi.hasNext()) {
+          o.week = true;
+          const si = wi.next().getFolders();
+          while (si.hasNext()) { const sf = si.next(), n = sf.getName(); Object.keys(INTAKE_KIND_).forEach(k => { if (INTAKE_KIND_[k].test(n)) o[k] = o[k].concat(filesOf_(sf)); }); }
+        }
+      }
+      out.br[br] = o;
+    });
+  }
+  out.req = read_('intake_req').filter(r => String(r.week) === week).map(r => ({ at: String(r.at), week: String(r.week), br: String(r.br), kind: String(r.kind), status: String(r.status), result: String(r.result || '') }));
+  return out;
+}
+function intakeRead_(me, b) {
+  if (me.role !== 'admin') throw new Error('Admin only');
+  const week = String(b.week || ''), br = String(b.br || ''), kind = String(b.kind || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week) || !INTAKE_BR_[br] || !INTAKE_KIND_[kind]) throw new Error('Invalid request');
+  const sh = SHEET_('intake_req'), h = HEAD_.intake_req, n = sh.getLastRow();
+  if (n > 1) {
+    const v = sh.getRange(2, 1, n - 1, h.length).getValues();
+    for (let i = 0; i < v.length; i++) if (String(v[i][2]) === week && v[i][3] === br && v[i][4] === kind && v[i][5] === 'queued') return { ok: true, already: true };
+  }
+  sh.getRange(n + 1, 1, 1, h.length).setValues([[Utilities.formatDate(new Date(), 'Australia/Sydney', "yyyy-MM-dd'T'HH:mm"), me.username, week, br, kind, 'queued', '']]);
   return { ok: true };
 }
