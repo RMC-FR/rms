@@ -731,7 +731,9 @@ function payDownload(m){
 }
 /* ---------- Invoice payment (admin): compare with the supplier's digital invoice, mark the physical invoice, flag differences, download the ABA ---------- */
 const invOf = e => (S.inv && S.inv[e.id]) || {phys:false, digital:null, acc:false, pstat:'', dstat:'', log:''};
-const physOf = e => invOf(e).phys || !!e.file;
+const physOf = e => { const c = invOf(e); return !!(c.phys || e.file || c.pstat === 'ok'); };  /* a physical invoice read and verified counts as received */
+/* Matched = digital agrees with the sheet AND the physical invoice has been read. Digital-only agreement shows as 'Awaiting physical' (still payable). */
+const fullOk = e => invStat(e) === 'ok' && physOf(e), awaitPhys = e => invStat(e) === 'ok' && !physOf(e);
 /* Digital invoices read from the mailbox: match each one to a ledger entry (invoice no., else supplier + total + date), then list every difference. */
 const dgKey = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^INV/, '').replace(/^0+/, '');
 const dgSup = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -853,7 +855,7 @@ function viewInvPay(){
   const all = pl.groups.flatMap(g => g.invs), sum = l => l.reduce((a, e) => a + e.amt, 0);
   const by = k => all.filter(e => invStat(e) === k), nPhys = all.filter(e => !physOf(e));
   const kp = (lbl, n, amt, cls) => `<div class="kpi"><small>${lbl}</small><strong class="${cls || ''}">${n}</strong><br><em>${amt === null ? '' : money(amt)}</em></div>`;
-  const kpis = `<div class="kpis">${kp('Invoices', all.length, sum(all))}${kp('Matched', by('ok').length, sum(by('ok')))}${kp('Price differs', by('diff').length, sum(by('diff')), by('diff').length ? 'neg' : '')}${kp('Details differ', by('det').length, sum(by('det')), by('det').length ? 'neg' : '')}${kp('N/A', by('na').length, sum(by('na')))}${kp('Not compared', by('none').length, sum(by('none')))}${kp('No physical invoice', nPhys.length, sum(nPhys), nPhys.length ? 'neg' : '')}</div>`;
+  const kpis = `<div class="kpis">${kp('Invoices', all.length, sum(all))}${kp('Matched', all.filter(fullOk).length, sum(all.filter(fullOk)))+kp('Awaiting physical', all.filter(awaitPhys).length, sum(all.filter(awaitPhys)), all.filter(awaitPhys).length ? 'neg' : '')}${kp('Price differs', by('diff').length, sum(by('diff')), by('diff').length ? 'neg' : '')}${kp('Details differ', by('det').length, sum(by('det')), by('det').length ? 'neg' : '')}${kp('N/A', by('na').length, sum(by('na')))}${kp('Not compared', by('none').length, sum(by('none')))}${kp('No physical invoice', nPhys.length, sum(nPhys), nPhys.length ? 'neg' : '')}</div>`;
   const kindTxt = {bulk:'one payment for the week (fixed reference)', each:'one payment per invoice', bpay:'BPAY, not in the ABA file', nodata:'no bank details, not in the ABA file'};
   const rows = pl.groups.map(g => {
     const py = g.payee, selSum = g.invs.filter(e => ip.sel[e.id]).reduce((a, e) => a + e.amt, 0);
@@ -873,7 +875,7 @@ function viewInvPay(){
         <td class="num ${diff ? 'warn' : ''}">${diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(2) : ''}</td>
         <td>${c.dstat === 'na' && dig === null ? vtag('na', 'Digital') : digTick(e, st === 'ok')} ${c.dstat === 'na' ? '' : vtag(c.dstat, 'Digital')}</td>
         <td><input type="checkbox" data-ivphys="${e.id}" ${physOf(e) ? 'checked' : ''} ${e.file ? 'disabled' : ''} aria-label="Physical invoice received" title="${e.file ? 'A photo is attached to this invoice' : 'Tick when the physical invoice has been received'}">${e.file ? ` <span role="button" tabindex="0" data-act="vphoto" data-id="${e.id}" title="View the photo" style="cursor:pointer">📎</span>` : ''} ${vtag(c.pstat, 'Physical')}</td>
-        <td><span class="tag ${st === 'diff' || st === 'det' ? 'warn' : ''}" style="${st === 'ok' ? 'color:var(--good)' : st === 'diff' || st === 'det' ? 'color:var(--bad)' : ''}">${STAT[st][0]}</span> ${physOf(e) ? '' : '<span class="tag nph">No physical invoice</span>'} ${/^Added from/.test(e.note || '') ? '<span class="tag nph" title="The manager did not report this expense, but the invoice confirms it">Not in sales report</span>' : ''} ${act}</td>
+        <td>${st === 'ok' && !physOf(e) ? '<span class="tag nph" title="The digital invoice agrees with the sheet, but the physical invoice has not been received or read yet">Awaiting physical</span>' : `<span class="tag ${st === 'diff' || st === 'det' ? 'warn' : ''}" style="${st === 'ok' ? 'color:var(--good)' : st === 'diff' || st === 'det' ? 'color:var(--bad)' : ''}">${STAT[st][0]}</span> ${physOf(e) ? '' : '<span class="tag nph">No physical invoice</span>'}`} ${/^Added from/.test(e.note || '') ? '<span class="tag nph" title="The manager did not report this expense, but the invoice confirms it">Not in sales report</span>' : ''} ${act}</td>
         <td class="num"></td></tr>${dtail}${ntail}${ltail}`;
     }).join('');
     return head + body;
@@ -1956,7 +1958,7 @@ document.addEventListener('change', ev => {
   if(t.dataset && t.dataset.payref){ const e = S.entries.find(x => x.id === +t.dataset.payref); if(e){ e.ref = t.value.trim(); save(); render(); } }
   else if(t.id === 'pay-date'){ UI.ip.date = t.value; render(); }
   else if(t.dataset && t.dataset.ivdig){ const e = S.entries.find(x => x.id === +t.dataset.ivdig); if(e){ const v = t.value.trim(); invSet(e, {digital:v === '' ? null : Math.max(0, parseFloat(v) || 0)}); } }
-  else if(t.dataset && t.dataset.ivphys){ const e = S.entries.find(x => x.id === +t.dataset.ivphys); if(e) invSet(e, {phys:t.checked}); }
+  else if(t.dataset && t.dataset.ivphys){ const e = S.entries.find(x => x.id === +t.dataset.ivphys); if(e) invSet(e, t.checked ? {phys:true} : {phys:false, pstat:''}); }
   else if(t.id === 'inv-file' && t.files && t.files[0]) readInvoice(t.files[0]);
   else if(t.dataset && t.dataset.iv === 'cat' && UI.inv){ UI.inv.items[+t.dataset.i].cat = t.value; }
 });
