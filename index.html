@@ -1924,6 +1924,27 @@ function dcLines(k){
   });
   return `<svg class="dcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly trend by branch">${g}</svg>`;
 }
+
+function dcRatio(s, months, k){ const rs = DC.rows.filter(r => (s === 'ALL' || r.s === s) && months.includes(r.m)), t = dcSum(rs, 't'); return rs.length && t > 0 ? dcSum(rs, k) / t : null; }
+const dcLegS = () => `<div class="dcleg">${DC_ST.map(([s, nm, col]) => `<span><i style="background:${col}"></i>${s} ${nm}</span>`).join('')}</div>`;
+function dcRatioLine(per, k){
+  const W = 900, H = 260, L = 54, R = 44, T = 12, B = 34, vals = [];
+  per.forEach(p => DC_ST.forEach(([s]) => { const v = dcRatio(s, p[2], k); if(v != null) vals.push(v * 100); }));
+  const lo = Math.floor(Math.min(...vals) / 5) * 5, hi = Math.ceil(Math.max(...vals) / 5) * 5 || 5, y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo)), x = i => L + (W - L - R) * (per.length > 1 ? i / (per.length - 1) : 0.5);
+  let g = ''; for(let v = lo; v <= hi; v += 5) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`;
+  per.forEach((p, i) => g += `<text x="${x(i)}" y="${H - 12}" text-anchor="middle" style="font-size:12px;fill:var(--fg)">${p[1]}</text>`);
+  DC_ST.forEach(([s, nm, col]) => {
+    const pts = per.map((p, i) => { const v = dcRatio(s, p[2], k); return v == null ? null : [x(i), y(v * 100), v, p[1]]; });
+    let d = '', pen = false; pts.forEach(pt => { if(!pt){ pen = false; return; } d += (pen ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1); pen = true; });
+    g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>` + pts.filter(Boolean).map(pt => `<circle cx="${pt[0].toFixed(1)}" cy="${pt[1].toFixed(1)}" r="4" fill="${col}"><title>${nm} · ${pt[3]}: ${(pt[2] * 100).toFixed(1)}%</title></circle>`).join('');
+  });
+  return `<svg class="dcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ratio to sales by branch">${g}</svg>`;
+}
+function dcRatioCard(per, k, title){
+  const cell = (v, pv) => { if(v == null) return '<td class="dim">–</td>'; let d = ''; if(pv != null){ const pp = (v - pv) * 100, up = pp > 0.05, dn = pp < -0.05; d = ` <small style="font-weight:700;color:${up ? 'var(--bad)' : dn ? 'var(--good)' : 'var(--muted)'}">${up ? '▲' : dn ? '▼' : '='} ${Math.abs(pp).toFixed(1)}pt</small>`; } return `<td>${(v * 100).toFixed(1)}%${d}</td>`; };
+  const row = (lab, s) => { let pv = null; return `<tr><td>${lab}</td>${per.map(p => { const v = dcRatio(s, p[2], k), c = cell(v, pv); if(v != null) pv = v; return c; }).join('')}</tr>`; };
+  return `<div class="card"><h2>${title} <small>% of total sales · ▲▼ = change vs the previous period in percentage points (red = cost share went up)</small></h2><div class="pad">${dcLegS()}${dcRatioLine(per, k)}</div><div class="scroll"><table><thead><tr><th>Branch</th>${per.map(p => `<th class="r">${p[1]}</th>`).join('')}</tr></thead><tbody>${DC_ST.map(([s, nm]) => row(`<b>${s}</b> ${nm}`, s)).join('')}${row('<b>All branches</b>', 'ALL')}</tbody></table></div></div>`;
+}
 function viewDataCenter(){
   DC = dcBuild();
   if(!DC.rows.length) return '<div class="card"><div class="empty">No Data Center data yet. The sheet needs the "datacenter" tab, and the Apps Script backend must be updated and redeployed (gas/Code.gs).</div></div>';
@@ -1946,7 +1967,7 @@ function viewDataCenter(){
   const where = [['Net profit', Math.max(T.n, 0), 'var(--c-net)'], ['Expenses', T.e, 'var(--c-exp)'], ['Wages', T.g, 'var(--c-wage)']];
   const pies = `<div class="dctwo"><div class="card"><h2>Sales by branch <small>FY to date</small></h2><div class="pad">${donut(share, 190, '')}</div></div><div class="card"><h2>Where the sales went <small>All branches, FY to date</small></h2><div class="pad">${donut(where, 190, '')}</div></div></div>`;
   return `${kp}${note}${bar}<div class="card"><h2>${kn} by branch <small>${P === 'q' ? 'Per quarter' : 'Per month'}</small></h2><div class="pad">${leg}${dcBars(per, K)}</div></div>
-    <div class="card"><h2>${kn}, week by week <small>Each line is one branch</small></h2><div class="pad">${leg}${dcLines(K)}</div></div>${t1}${t2}${pies}`;
+    <div class="card"><h2>${kn}, week by week <small>Each line is one branch</small></h2><div class="pad">${leg}${dcLines(K)}</div></div>${dcRatioCard(per, 'g', 'Wages as % of sales')}${dcRatioCard(per, 'e', 'Expenses as % of sales')}${t1}${t2}${pies}`;
 }
 
 /* events */
