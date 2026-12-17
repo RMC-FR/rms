@@ -215,6 +215,8 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--accent-soft)}tr.cur td{
 .stpgrid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start}.awardwrap{max-width:440px}.ffsel{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:12px 14px}.ffsel label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.ffc input[type=number]{width:72px;text-align:right}@media (max-width:1180px){.stpgrid{grid-template-columns:1fr}.stpgrid>.ffc{position:static}}
 @media (max-width:760px){.two{grid-template-columns:1fr}.top{padding-top:12px}}
 @media (max-width:600px){body{padding-inline:20px;font-size:15px}.demo{margin-inline:-20px;padding-inline:20px}.pad{padding:16px}.card{margin-bottom:18px}.top{gap:10px}.acct{gap:8px}.tab{padding:11px 14px}.homebtns{gap:14px;margin:14px 0}.bigbtn{min-height:130px;padding:22px 20px}.btn,button,select,input[type=text],input[type=number],input[type=date]{min-height:42px}.card h2{padding-inline:16px}.login{margin-top:6vh}}
+
+.dcbar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:0 0 14px}.dcgrp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dcgrp>small{color:var(--muted);font-weight:600;margin-right:2px}.dcb{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font:inherit;font-weight:600}.dcb[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}.dcnote{color:var(--muted);font-size:12.5px;margin:0 0 14px;line-height:1.5}.dcleg{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 8px;font-size:13px}.dcleg span{display:inline-flex;align-items:center;gap:6px}.dcleg i{width:11px;height:11px;border-radius:3px;display:inline-block}.dcsvg{width:100%;height:auto;display:block}.dcsvg text{fill:var(--muted);font-size:11px;font-family:var(--sans)}.dctwo{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.dctwo .card{margin-bottom:0}
 </style>
 
 <div class="wrap" id="app"></div>
@@ -278,7 +280,7 @@ function applyLoad(j){
   BR = Object.keys(DATA).sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99 || a.localeCompare(b));
   S = {entries:j.entries.map(e => ({id:e.id, br:e.br, date:e.date, sec:e.sec, cat:e.cat, amt:Number(e.amt), ref:e.ref || '', note:e.note || '', file:e.file || ''})), cats:{}, items:{}};
   (j.items || []).forEach(it => S.items[it.entry] = {br:it.br, date:it.date, supplier:it.supplier, lines:it.lines});
-  S.pending = j.pending || []; S.staff = j.staff || []; S.pay = j.pay || {payees:[], payers:[]}; S.checks = {}; S.inv = {}; (j.checks || []).forEach(c => { if(c.amt !== null && c.amt !== undefined) S.checks[c.id] = c.amt; S.inv[c.id] = {phys:!!c.phys, digital:c.digital === null || c.digital === undefined ? null : c.digital, acc:!!c.acc, pstat:c.pstat || '', dstat:c.dstat || '', log:c.log || ''}; }); S.digital = j.digital || []; S._dg = null; S.wages = j.wages || []; S.shifts = (j.shifts || []).map(x => { let d = {}; try{ d = JSON.parse(x.json); }catch(e){} return {week:String(x.week), br:x.br, name:x.name, days:d}; }); applyAwards(); S.hiddenWage = {}; (j.hiddenWage || []).forEach(h => S.hiddenWage[h.br + '|' + h.week] = h.cost); S.deductions = j.deductions || []; S.costs = j.costs || [];
+  S.pending = j.pending || []; S.staff = j.staff || []; S.pay = j.pay || {payees:[], payers:[]}; S.checks = {}; S.inv = {}; (j.checks || []).forEach(c => { if(c.amt !== null && c.amt !== undefined) S.checks[c.id] = c.amt; S.inv[c.id] = {phys:!!c.phys, digital:c.digital === null || c.digital === undefined ? null : c.digital, acc:!!c.acc, pstat:c.pstat || '', dstat:c.dstat || '', log:c.log || ''}; }); S.digital = j.digital || []; S._dg = null; S.wages = j.wages || []; S.shifts = (j.shifts || []).map(x => { let d = {}; try{ d = JSON.parse(x.json); }catch(e){} return {week:String(x.week), br:x.br, name:x.name, days:d}; }); applyAwards(); S.hiddenWage = {}; (j.hiddenWage || []).forEach(h => S.hiddenWage[h.br + '|' + h.week] = h.cost); S.deductions = j.deductions || []; S.costs = j.costs || []; S.dc = j.datacenter || [];
   BR.forEach(b => S.cats[b] = []);
   j.cats.forEach(c => (S.cats[c.br] = S.cats[c.br] || []).push({sec:c.sec, label:c.label, counted:c.counted, ...(c.sec === 'cash' ? {grp:c.grp || ''} : {})}));
   SNAP = {e:new Map(S.entries.map(e => [e.id, pack(e)])), c:new Map(), i:new Map(Object.entries(S.items).map(([k, v]) => [+k, JSON.stringify(v)]))};
@@ -329,9 +331,9 @@ const allowed = () => user().role === 'admin' ? BR : [user().branch];
 function ensureBranch(){
   if(user().role !== 'admin') UI.branch = allowed()[0];
   if(user().role !== 'admin' && UI.tab === 'wage') UI.tab = 'home';
-  else if(UI.branch === 'ALL' && !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access'].includes(UI.tab)) UI.tab = 'summary';
-  else if(UI.branch !== 'ALL' && (UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'access')) UI.tab = 'summary';
-  if((UI.tab === 'access' || UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'invpay') && user().role !== 'admin') UI.tab = 'summary';
+  else if(UI.branch === 'ALL' && !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access', 'datacenter'].includes(UI.tab)) UI.tab = 'summary';
+  else if(UI.branch !== 'ALL' && (UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'access')) UI.tab = 'summary';
+  if((UI.tab === 'access' || UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'invpay') && user().role !== 'admin') UI.tab = 'summary';
   if(UI.branch === 'ALL' && UI.tab === 'invpay') UI.tab = 'summary';
 }
 
@@ -387,10 +389,10 @@ function render(){
     ${UI.syncErr ? `<div class="syncerr" role="alert"><span><b>Changes are not saved yet:</b> ${esc(UI.syncErr)}</span><button class="btn sm" data-act="retry">Retry</button></div>` : ''}
     ${chips ? `<div class="chips">${chips}</div>` : ''}
     ${u.role !== 'admin' && UI.tab !== 'import' && UI.tab !== 'home' ? `<div class="adminrow">${dkUploadBtn()}${upUploadBtn()}</div>` : ''}
-    ${u.role === 'admin' && UI.branch === 'ALL' ? `<div class="adminrow"><button class="cwbtn" data-act="tab" data-v="cashwage" aria-pressed="${UI.tab === 'cashwage'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Cash Wage<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="stppay" aria-pressed="${UI.tab === 'stppay'}">STP wages for payment<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="staff" aria-pressed="${UI.tab === 'staff'}">Staff details<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="award" aria-pressed="${UI.tab === 'award'}">Award calculator<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="mgrpw" aria-pressed="${UI.tab === 'mgrpw'}">Passwords<span class="cwsub">Admin only</span></button></div>` : ''}
+    ${u.role === 'admin' && UI.branch === 'ALL' ? `<div class="adminrow"><button class="cwbtn" data-act="tab" data-v="cashwage" aria-pressed="${UI.tab === 'cashwage'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Cash Wage<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="stppay" aria-pressed="${UI.tab === 'stppay'}">STP wages for payment<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="staff" aria-pressed="${UI.tab === 'staff'}">Staff details<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="award" aria-pressed="${UI.tab === 'award'}">Award calculator<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="mgrpw" aria-pressed="${UI.tab === 'mgrpw'}">Passwords<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="datacenter" aria-pressed="${UI.tab === 'datacenter'}">Data Center<span class="cwsub">Admin only</span></button></div>` : ''}
     <div class="tabs" role="tablist">${tabs}</div>
     ${UI.modal ? modalHtml() : ''}
-    ${UI.tab === 'home' ? viewHome() : UI.tab === 'daily' ? viewDaily() : UI.tab === 'import' ? viewImport() : UI.tab === 'summary' ? viewSummary() : UI.tab === 'sheet' ? sheetBlank(viewSheet()) : UI.tab === 'invpay' ? viewInvPay() : UI.tab === 'wage' ? viewWage() : UI.tab === 'cashwage' ? viewCashWage() : UI.tab === 'stppay' ? viewStpPay() : UI.tab === 'staff' ? viewStaff() : UI.tab === 'award' ? `<div class="awardwrap">${ffcCard()}</div>` : UI.tab === 'mgrpw' ? viewMgrPw() : viewAccess()}`;
+    ${UI.tab === 'home' ? viewHome() : UI.tab === 'daily' ? viewDaily() : UI.tab === 'import' ? viewImport() : UI.tab === 'summary' ? viewSummary() : UI.tab === 'sheet' ? sheetBlank(viewSheet()) : UI.tab === 'invpay' ? viewInvPay() : UI.tab === 'wage' ? viewWage() : UI.tab === 'cashwage' ? viewCashWage() : UI.tab === 'stppay' ? viewStpPay() : UI.tab === 'staff' ? viewStaff() : UI.tab === 'award' ? `<div class="awardwrap">${ffcCard()}</div>` : UI.tab === 'mgrpw' ? viewMgrPw() : UI.tab === 'datacenter' ? viewDataCenter() : viewAccess()}`;
   const tw = document.createTreeWalker($('#app'), NodeFilter.SHOW_TEXT), negs = [];
   while(tw.nextNode()){ const n = tw.currentNode, p = n.parentElement; if(p && !/^(SCRIPT|STYLE|TEXTAREA|OPTION|BUTTON|TITLE)$/.test(p.tagName) && /^\s*[-−–]\s*\$?\d[\d,]*(\.\d+)?\s*%?\s*$/.test(n.nodeValue)) negs.push(p); }
   negs.forEach(p => p.classList.add('neg'));
@@ -1851,6 +1853,81 @@ function viewAccess(){
       <td>${u.must_change ? '<span class="tag warn">temporary</span>' : 'Changed'}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
+
+/* ---- Data Center (admin): FY 2026-27 by branch. Weekly figures live in the sheet tab "datacenter" (read from the Drive 26-27FY monthly files), served to admins only by the backend ---- */
+let DC = {rows:[], from:'', to:''};
+function dcBuild(){
+  const rows = (S.dc || []).map(r => ({w:String(r.week).slice(0, 10), m:String(r.month).slice(0, 7), s:String(r.br), t:+r.total || 0, c:+r.card || 0, h:+r.cash || 0, e:+r.expense || 0, g:+r.wage || 0, n:+r.net || 0})).sort((a, b) => a.w < b.w ? -1 : a.w > b.w ? 1 : 0);
+  return {rows, from:rows.length ? rows[0].w : '', to:rows.length ? rows[rows.length - 1].w : ''};
+}
+const DC_ST = [['WT', 'Waterloo', '#4c82f7'], ['LE', 'Leichhardt', '#3fb68b'], ['BO', 'Bowral', '#f2b84b'], ['GN', 'Glenorie', '#f1706a'], ['TM', 'Turramurra', '#8b6fd6'], ['CT', 'Campbelltown', '#3fb3cb']];
+const DC_MET = [['t', 'Total sales'], ['c', 'Card sales'], ['h', 'Cash sales'], ['e', 'Expenses'], ['g', 'Wages'], ['n', 'Net profit']];
+const DC_MN = {'2026-07':'Jul 2026', '2026-08':'Aug 2026', '2026-09':'Sep 2026', '2026-10':'Oct 2026'};
+function dcPeriods(p){
+  if(p === 'q') return [['Q1', 'Q1 Jul–Sep', ['2026-07', '2026-08', '2026-09']], ['Q2', 'Q2 Oct–Dec', ['2026-10']]];
+  return Object.keys(DC_MN).map(m => [m, DC_MN[m], [m]]);
+}
+const dcSum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
+function dcVal(s, months, k){ const rs = DC.rows.filter(r => r.s === s && months.includes(r.m)); return rs.length ? dcSum(rs, k) : null; }
+const dcK = v => (v < 0 ? '-' : '') + '$' + (Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : Math.round(Math.abs(v)));
+function dcAxis(lo, hi){
+  const span = Math.max(hi - Math.min(lo, 0), 1), raw = span / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw);
+  const top = Math.ceil(hi / st) * st, bot = Math.min(0, Math.floor(lo / st) * st), t = []; for(let v = bot; v <= top + 1e-6; v += st) t.push(v); return {top, bot, t};
+}
+function dcBars(per, k){
+  const W = 900, H = 340, L = 54, R = 10, T = 12, B = 34, vals = [];
+  per.forEach(p => DC_ST.forEach(([s]) => { const v = dcVal(s, p[2], k); if(v != null) vals.push(v); }));
+  const ax = dcAxis(Math.min(...vals, 0), Math.max(...vals, 1)), y = v => T + (H - T - B) * (1 - (v - ax.bot) / (ax.top - ax.bot));
+  const gw = (W - L - R) / per.length, bw = Math.min(34, gw * 0.84 / DC_ST.length);
+  let g = ax.t.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${v === 0 ? 'stroke-width="1.5"' : ''}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${dcK(v)}</text>`).join('');
+  per.forEach((p, i) => {
+    const cx = L + gw * (i + 0.5), x0 = cx - bw * DC_ST.length / 2;
+    DC_ST.forEach(([s, nm, col], j) => {
+      const v = dcVal(s, p[2], k); if(v == null) return;
+      const y1 = y(Math.max(v, 0)), y2 = y(Math.min(v, 0));
+      g += `<rect x="${(x0 + j * bw + 1).toFixed(1)}" y="${y1.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.max(y2 - y1, 1).toFixed(1)}" rx="2" fill="${col}"><title>${nm} · ${p[1]}: ${money(v)}</title></rect>`;
+    });
+    g += `<text x="${cx}" y="${H - 12}" text-anchor="middle" style="font-size:12px;fill:var(--fg)">${p[1]}</text>`;
+  });
+  return `<svg class="dcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart by branch and period">${g}</svg>`;
+}
+function dcLines(k){
+  const wks = [...new Set(DC.rows.map(r => r.w))].sort(), W = 900, H = 300, L = 54, R = 14, T = 12, B = 34;
+  const vals = DC.rows.map(r => r[k]), ax = dcAxis(Math.min(...vals, 0), Math.max(...vals, 1)), y = v => T + (H - T - B) * (1 - (v - ax.bot) / (ax.top - ax.bot)), x = i => L + (W - L - R) * (wks.length > 1 ? i / (wks.length - 1) : 0.5);
+  let g = ax.t.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${v === 0 ? 'stroke-width="1.5"' : ''}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${dcK(v)}</text>`).join('');
+  wks.forEach((w, i) => { if(i % 2 === 0 || wks.length < 8) g += `<text x="${x(i)}" y="${H - 12}" text-anchor="middle">${w.slice(8, 10)}/${w.slice(5, 7)}</text>`; });
+  DC_ST.forEach(([s, nm, col]) => {
+    const pts = wks.map((w, i) => { const r = DC.rows.find(q => q.s === s && q.w === w); return r ? [x(i), y(r[k]), r[k], w] : null; });
+    let d = '', pen = false; pts.forEach(pt => { if(!pt){ pen = false; return; } d += (pen ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1); pen = true; });
+    g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>` + pts.filter(Boolean).map(pt => `<circle cx="${pt[0].toFixed(1)}" cy="${pt[1].toFixed(1)}" r="3" fill="${col}"><title>${nm} · w/c ${pt[3].slice(8, 10)}/${pt[3].slice(5, 7)}: ${money(pt[2])}</title></circle>`).join('');
+  });
+  return `<svg class="dcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly trend by branch">${g}</svg>`;
+}
+function viewDataCenter(){
+  DC = dcBuild();
+  if(!DC.rows.length) return '<div class="card"><div class="empty">No Data Center data yet. The sheet needs the "datacenter" tab, and the Apps Script backend must be updated and redeployed (gas/Code.gs).</div></div>';
+  const P = UI.dcP || 'm', K = UI.dcM || 't', per = dcPeriods(P), kn = (DC_MET.find(m => m[0] === K) || DC_MET[0])[1], all = dcSum.bind(null, DC.rows);
+  const T = {t: all('t'), c: all('c'), h: all('h'), e: all('e'), g: all('g'), n: all('n')}, wks = new Set(DC.rows.map(r => r.w)).size;
+  const kpi = (l, v, sub) => `<div class="kpi"><small>${l}</small><strong class="${v < 0 ? 'neg' : ''}">${money(v)}</strong>${sub ? `<br><em>${sub}</em>` : ''}</div>`;
+  const kp = `<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">${kpi('Total sales', T.t, wks + ' weeks')}${kpi('Card sales', T.c, pct(T.c / T.t) + ' of sales')}${kpi('Cash sales', T.h, pct(T.h / T.t) + ' of sales')}${kpi('Expenses', T.e, pct(T.e / T.t) + ' of sales')}${kpi('Wages', T.g, pct(T.g / T.t) + ' of sales')}${kpi('Net profit', T.n, pct(T.n / T.t) + ' of sales')}</div>`;
+  const seg = (act, cur, items) => items.map(([v, l]) => `<button class="dcb" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('');
+  const bar = `<div class="dcbar"><div class="dcgrp"><small>Period</small>${seg('dcp', P, [['m', 'Monthly'], ['q', 'Quarterly']])}</div><div class="dcgrp"><small>Measure</small>${seg('dcm', K, DC_MET)}</div></div>`;
+  const leg = `<div class="dcleg">${DC_ST.map(([s, nm, col]) => `<span><i style="background:${col}"></i>${s} ${nm}</span>`).join('')}</div>`;
+  const note = `<p class="dcnote">Source: Drive folder 26-27FY (monthly Integrated Sales Report files), weeks starting ${fd(DC.from)} to ${fd(DC.to)} (${wks} weeks). Each week sits in the month file it was recorded in, so Oct 2026 / Q2 is only one week so far. Turramurra (TM) starts the week of 31/08. Card and cash do not add up to total sales because delivery, school and voucher sales are also in the total. Net profit is the sheet's Net Sales (sales less expenses less wages).</p>`;
+  const cell = v => v == null ? '<td class="dim">–</td>' : `<td class="${v < 0 ? 'neg' : ''}">${money(v)}</td>`;
+  const t1 = `<div class="card"><h2>${kn} by branch <small>${P === 'q' ? 'Quarterly' : 'Monthly'}</small></h2><div class="scroll"><table><thead><tr><th>Branch</th>${per.map(p => `<th class="r">${p[1]}</th>`).join('')}<th class="r">FY to date</th></tr></thead><tbody>
+    ${DC_ST.map(([s, nm]) => `<tr><td><b>${s}</b> ${nm}</td>${per.map(p => cell(dcVal(s, p[2], K))).join('')}${cell(dcVal(s, Object.keys(DC_MN), K))}</tr>`).join('')}
+    <tr><td><b>All branches</b></td>${per.map(p => cell(dcSum(DC.rows.filter(r => p[2].includes(r.m)), K))).join('')}${cell(T[K])}</tr></tbody></table></div></div>`;
+  const t2 = `<div class="card"><h2>All measures, FY to date <small>Per branch</small></h2><div class="scroll"><table><thead><tr><th>Branch</th>${DC_MET.map(m => `<th class="r">${m[1]}</th>`).join('')}<th class="r">Net %</th></tr></thead><tbody>
+    ${DC_ST.map(([s, nm]) => { const rs = DC.rows.filter(r => r.s === s), t = dcSum(rs, 't'); return `<tr><td><b>${s}</b> ${nm}</td>${DC_MET.map(m => cell(dcSum(rs, m[0]))).join('')}<td>${pct(dcSum(rs, 'n') / t)}</td></tr>`; }).join('')}
+    <tr><td><b>All branches</b></td>${DC_MET.map(m => cell(T[m[0]])).join('')}<td>${pct(T.n / T.t)}</td></tr></tbody></table></div></div>`;
+  const share = DC_ST.map(([s, nm, col]) => [nm, dcSum(DC.rows.filter(r => r.s === s), 't'), col]);
+  const where = [['Net profit', Math.max(T.n, 0), 'var(--c-net)'], ['Expenses', T.e, 'var(--c-exp)'], ['Wages', T.g, 'var(--c-wage)']];
+  const pies = `<div class="dctwo"><div class="card"><h2>Sales by branch <small>FY to date</small></h2><div class="pad">${donut(share, 190, '')}</div></div><div class="card"><h2>Where the sales went <small>All branches, FY to date</small></h2><div class="pad">${donut(where, 190, '')}</div></div></div>`;
+  return `${kp}${note}${bar}<div class="card"><h2>${kn} by branch <small>${P === 'q' ? 'Per quarter' : 'Per month'}</small></h2><div class="pad">${leg}${dcBars(per, K)}</div></div>
+    <div class="card"><h2>${kn}, week by week <small>Each line is one branch</small></h2><div class="pad">${leg}${dcLines(K)}</div></div>${t1}${t2}${pies}`;
+}
+
 /* events */
 function flash(m){ const f = document.createElement('div'); f.className = 'flash'; f.textContent = m; document.body.append(f); setTimeout(() => f.remove(), 2200); }
 function readDraft(){
@@ -1859,9 +1936,11 @@ function readDraft(){
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if(!t || t.tagName === 'SELECT') return; const a = t.dataset.act;
-  if(a === 'branch'){ UI.branch = t.dataset.v; if(UI.branch === 'ALL' ? !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access'].includes(UI.tab) : UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'access') UI.tab = 'summary'; UI.editId = null; UI.draft = {}; window.scrollTo(0, 0); }
+  if(a === 'branch'){ UI.branch = t.dataset.v; if(UI.branch === 'ALL' ? !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access', 'datacenter'].includes(UI.tab) : UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'access') UI.tab = 'summary'; UI.editId = null; UI.draft = {}; window.scrollTo(0, 0); }
   else if(a === 'intrefresh'){ UI.intake = null; }
   else if(a === 'intread'){ if(t.disabled) return; inRead(t.dataset.br, t.dataset.kind); return; }
+  else if(a === 'dcp'){ UI.dcP = t.dataset.v; }
+  else if(a === 'dcm'){ UI.dcM = t.dataset.v; }
   else if(a === 'stpent'){ UI.stpEnt = t.dataset.v; }
   else if(a === 'stf'){ UI.stF = t.dataset.v; }
   else if(a === 'stshow'){ UI.stShow = UI.stShow || {}; UI.stShow[t.dataset.k] = !UI.stShow[t.dataset.k]; }

@@ -27,7 +27,8 @@ const HEAD_ = {
   staff: ['key', 'first', 'middle', 'last', 'gender', 'dob', 'email', 'phone', 'position', 'visa', 'address', 'tfn', 'bsb', 'acct', 'passport', 'super_abn', 'super_usi', 'super_acct', 'submitted', 'n_resp'],   // admin only: staff details taken from the Tax form responses
   intake_req: ['at', 'by', 'week', 'br', 'kind', 'status', 'result'],   // "Read from Drive" requests from the Intake panel, waiting for Claude (status: queued | done | issue)
   pending: ['id', 'br', 'file', 'name', 'mime', 'at', 'by', 'sec', 'note', 'status', 'result'],   // manager uploads (invoices / receipts) waiting for Claude to read and register them
-  digital: ['msg', 'att', 'date', 'supplier', 'inv_no', 'total', 'items', 'to', 'subject', 'from', 'file', 'mail_date', 'got', 'err']
+  digital: ['msg', 'att', 'date', 'supplier', 'inv_no', 'total', 'items', 'to', 'subject', 'from', 'file', 'mail_date', 'got', 'err'],
+  datacenter: ['week', 'month', 'br', 'total', 'card', 'cash', 'expense', 'wage', 'net']   // admin-only: weekly branch totals per month file (FY 2026-27 from the Drive 26-27FY Integrated Sales Reports); month = the month file the week sits in
 };
 
 function doGet() { return out_({ ok: true, service: 'sales-ledger' }); }
@@ -193,6 +194,7 @@ function load_(me) {
     pending: pendingOf_(me),
     wages: me.role === 'admin' ? wagesOf_(me) : [], hiddenWage: me.role === 'admin' ? hiddenWage_(me) : [], costs: me.role === 'admin' ? read_('costs').map(c => ({ week: String(c.week), br: String(c.br), rent: Number(c.rent) || 0, leave: Number(c.leave) || 0, super: Number(c.super) || 0, note: String(c.note || '') })) : [],
     shifts: me.role === 'admin' ? read_('shifts').map(x => ({ week: String(x.week), br: String(x.br), name: String(x.name), json: String(x.json || '') })) : [],
+    datacenter: me.role === 'admin' ? read_('datacenter').map(r => ({ week: String(r.week), month: String(r.month), br: String(r.br), total: Number(r.total), card: Number(r.card), cash: Number(r.cash), expense: Number(r.expense), wage: Number(r.wage), net: Number(r.net) })) : [],
     deductions: me.role === 'admin' ? read_('deductions').map(d => ({ week: String(d.week), br: String(d.br), name: String(d.name), amount: Number(d.amount), apply_week: String(d.apply_week), status: String(d.status), note: String(d.note) })) : []
   };
 }
