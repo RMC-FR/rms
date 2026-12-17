@@ -1857,7 +1857,7 @@ function viewAccess(){
 /* ---- Data Center (admin): FY 2026-27 by branch. Weekly figures live in the sheet tab "datacenter" (read from the Drive 26-27FY monthly files), served to admins only by the backend ---- */
 let DC = {rows:[], from:'', to:''};
 function dcBuild(){
-  const rows = (S.dc || []).map(r => ({w:String(r.week).slice(0, 10), m:String(r.month).slice(0, 7), s:String(r.br), t:+r.total || 0, c:+r.card || 0, h:+r.cash || 0, e:+r.expense || 0, g:+r.wage || 0, n:+r.net || 0, src:'drive'}));
+  const rows = (S.dc || []).map(r => ({w:String(r.week).slice(0, 10), m:String(r.month).slice(0, 7), s:String(r.br), t:+r.total || 0, c:+r.card || 0, h:+r.cash || 0, e:+r.expense || 0, g:+r.wage || 0, n:+r.net || 0, x:String(r.cats || ''), src:'drive'}));
   const have = new Set(rows.map(r => r.s + '|' + r.w)), lastDrive = rows.length ? rows.reduce((a, r) => r.w > a ? r.w : a, '') : '', today = new Date().toISOString().slice(0, 10);
   let miss = 0;
   BR.forEach(b => {
@@ -1967,7 +1967,105 @@ function viewDataCenter(){
   const where = [['Net profit', Math.max(T.n, 0), 'var(--c-net)'], ['Expenses', T.e, 'var(--c-exp)'], ['Wages', T.g, 'var(--c-wage)']];
   const pies = `<div class="dctwo"><div class="card"><h2>Sales by branch <small>FY to date</small></h2><div class="pad">${donut(share, 190, '')}</div></div><div class="card"><h2>Where the sales went <small>All branches, FY to date</small></h2><div class="pad">${donut(where, 190, '')}</div></div></div>`;
   return `${kp}${note}${bar}<div class="card"><h2>${kn} by branch <small>${P === 'q' ? 'Per quarter' : 'Per month'}</small></h2><div class="pad">${leg}${dcBars(per, K)}</div></div>
-    <div class="card"><h2>${kn}, week by week <small>Each line is one branch</small></h2><div class="pad">${leg}${dcLines(K)}</div></div>${dcRatioCard(per, 'g', 'Wages as % of sales')}${dcRatioCard(per, 'e', 'Expenses as % of sales')}${t1}${t2}${pies}`;
+    <div class="card"><h2>${kn}, week by week <small>Each line is one branch</small></h2><div class="pad">${leg}${dcLines(K)}</div></div>${dcRatioCard(per, 'g', 'Wages as % of sales')}${dcRatioCard(per, 'e', 'Expenses as % of sales')}${t1}${t2}${pies}${viewExpenseAnalysis()}`;
+}
+
+/* ---- Data Center: expense analysis by category. Invoice lines are sorted by keyword; Drive weeks (Jul–Sep) are supplier totals, split with each supplier's usual invoice mix ---- */
+const EX_CATS = [['Seafood', '#3b7dd8'], ['Meat & Poultry', '#d9534f'], ['Produce (Fruit & Veg)', '#4caf6a'], ['Rice, Nori & Noodles', '#e8b84a'], ['Sauces, Seasoning & Staples', '#c77b30'], ['Eggs, Oil & Dairy', '#d8cd6a'], ['Frozen & Other Grocery', '#8aa0b8'], ['Packaging & Takeaway', '#9b6bd1'], ['Cleaning & Hygiene', '#46b5c4'], ['Beverages', '#5fc2a0'], ['Liquor', '#a5486b'], ['Supermarket & Cash buys', '#e58fb0'], ['Equipment & Repairs', '#7a7f87'], ['Rent & Occupancy', '#2f4b7c'], ['Services & Waste', '#6f8f4f'], ['Delivery & Levies', '#b9a27a'], ['Other', '#b4b4b4']];
+const EX_COL = Object.fromEntries(EX_CATS), EX_FOOD = new Set(['Seafood', 'Meat & Poultry', 'Produce (Fruit & Veg)', 'Rice, Nori & Noodles', 'Sauces, Seasoning & Staples', 'Eggs, Oil & Dairy', 'Frozen & Other Grocery', 'Beverages', 'Liquor', 'Supermarket & Cash buys']), EX_OVH = new Set(['Rent & Occupancy', 'Services & Waste']);
+const EX_RULES = [
+  ['Rent & Occupancy', /retail rental|outgoings|cbre|\brent\b|lease/],
+  ['Services & Waste', /cleaning service|waste|collection|pest|insurance|licen[cs]e|subscription|internet|pos fee|electric|plumb/],
+  ['Delivery & Levies', /fuel levy|delivery charge|freight|surcharge|\blevy\b|delivery fee/],
+  ['Packaging & Takeaway', /container|\blids?\b|food pack|\bpet\b|rpet|sakura|bento|takeaway|take away|\bt\/as?\b|paper bag|plastic bag|carry bag|bag roll|\bfilm\b|cling|\bwrap\b|foil|chopstick|napkin|serviette|\bcups?\b|straw|sushi tray|sugarcane|biobowl|\bbowl\b|lunch box|sticker|label|fish shape|soy fish|sauce container|skewer|cutlery|\bfork|spoon|tray|packag|doggy|greaseproof|baking paper|kraft|\bpp\b|clamshell|portion|ramekin|garnish|bamboo leaf|baran/],
+  ['Cleaning & Hygiene', /detergent|sanitis|sanitiz|scourer|sponge|glove|cleaner|bleach|degreas|\bmop\b|garbage|bin liner|g\/bag|heavy duty|dish|soap|tissue|toilet|paper towel|towel|hand wash|hygiene|apron|hairnet|mask|cloth|spray|disinfect|laundry|wiper/],
+  ['Equipment & Repairs', /equipment|repair|\bfix\b|service call|aircon|air condition|fridge|freezer|oven|fryer|knife|blade|machine|pump|filter|tong|thermometer|installation|maintenance|motors?\b/],
+  ['Liquor', /\bwine\b|\bbeer\b|sake\b|whisky|vodka|spirit|liquor|\bgin\b|\brum\b|soju|shochu|prosecco|champagne|lager|dan murphy|\bbws\b/],
+  ['Beverages', /coke|coca|cola\b|fanta|sprite|water\b|juice|drink|soda|\btea\b|coffee|fuze|mount franklin|mt franklin|schweppes|lemonade|mizone|ramune|calpis|pocari|energy|powerade|kirin|sparkling|mineral/],
+  ['Seafood', /salmon|tuna|kingfish|hiramasa|prawn|ebi\b|\bfish\b|scallop|squid|octopus|crab|\beel\b|unagi|\broe\b|tobiko|masago|seafood|mackerel|saba|kani|surimi|barramundi|oyster|mussel|shellfish|maguro|hamachi|snapper|whiting|cuttle|\bika\b|\btako\b|shrimp|bonito|katsuobushi|sashimi|smoked/],
+  ['Meat & Poultry', /chicken|beef|pork|wagyu|lamb|schnitzel|drumstick|drstick|drfillet|\bwings?\b|bacon|\bham\b|sausage|\bmeat|belly|steak|duck|mince|maryland|goujon|karaage|brisket|\bribs?\b|turkey|chorizo/],
+  ['Eggs, Oil & Dairy', /\begg|\boil\b|butter|milk|cream|cheese|yog|margarine|shortening|ghee|dairy/],
+  ['Rice, Nori & Noodles', /rice|nori\b|noodle|udon|ramen|soba|somen|pasta|wakame|seaweed|yakinori|kombu|panko|spaghetti/],
+  ['Sauces, Seasoning & Staples', /sauce|mayo|soy|miso|vinegar|mirin|dashi|sesame|curry|wasabi|paitan|stock|soup|sugar|salt|starch|flour|seasoning|batter|kewpie|dressing|pickle|gari|furikake|paste|kimchi|gochujang|teriyaki|tonkatsu|spice|pepper|tempura|mustard|ketchup|syrup/],
+  ['Produce (Fruit & Veg)', /avocado|cucumber|tomato|lettuce|salad|onion|shallot|carrot|lemon|\blime\b|ginger|garlic|cabbage|sprout|capsicum|mushroom|spinach|herb|fruit|mango|banana|apple|orange|pineapple|asparagus|zucchini|\bcorn\b|potato|pumpkin|chilli|passion|strawberr|berry|berries|kiwi|melon|grape|coriander|parsley|mint|basil|celery|broccoli|cauliflower|radish|daikon|\bbeans?\b|\bpeas?\b|eggplant|leek|bok choy|pak choi|kale|rocket|vegetable|\bveg\b|produce|chives|perilla|\bcos\b|iceberg|yuzu|lychee|papaya|dragon|coconut|nashi|\bpear\b|peach|plum|cherry|cherries|blueberr|raspberr/]
+];
+const exCat = n => { const s = String(n || '').toLowerCase(); for(const [c, re] of EX_RULES) if(re.test(s)) return c; return 'Frozen & Other Grocery'; };
+/* a whole-supplier total (no lines): where does it go by default */
+function exSup(label){
+  const s = String(label || '').toLowerCase().replace(/^cash:/, '');
+  if(/licen[cs]e/.test(s)) return 'Services & Waste';
+  if(/pearl|moby|seafood|salmon|harvested/.test(s)) return 'Seafood';
+  if(/meat ?boys|ycc|farmer|poultry|^b ?& ?e|chicken/.test(s)) return 'Meat & Poultry';
+  if(/panetta|passion|fruit|produce|vege/.test(s)) return 'Produce (Fruit & Veg)';
+  if(/gomaps|empress|packag/.test(s)) return 'Packaging & Takeaway';
+  if(/coca|cola|^cca|pepsi|schweppes|beverage/.test(s)) return 'Beverages';
+  if(/liquor|dan murphy|bws|wine|beer/.test(s)) return 'Liquor';
+  if(/^rent|cbre|lease/.test(s)) return 'Rent & Occupancy';
+  if(/electric|gas\b|water|internet|plumb|waste|pest|clean|insur/.test(s)) return 'Services & Waste';
+  if(/equip|repair|fix|air ?condi|fridge|motors|oven|fryer/.test(s)) return 'Equipment & Repairs';
+  if(/woolworth|coles|aldi|costco|grocery|supermarket|dollar|henry|kmart|bunnings/.test(s)) return 'Supermarket & Cash buys';
+  if(/jfc|ntc|jnh|jone ?food|nippon|komart|wismettac|asian|oriental/.test(s)) return 'Frozen & Other Grocery';
+  return 'Other';
+}
+const exFam = l => { const s = String(l || '').toLowerCase().replace(/^cash:/, ''); return /jfc/.test(s) ? 'jfc' : /^b ?& ?e/.test(s) ? 'be' : /jnh(?! vege)/.test(s) ? 'jnh' : /ntc|wismettac/.test(s) ? 'ntc' : ''; };
+function exMixes(){
+  const acc = {};
+  (S.digital || []).forEach(d => { if(d.err || !d.items || !d.items.length) return; const f = exFam(d.supplier); if(!f) return; const a = acc[f] = acc[f] || {}; d.items.forEach(l => { const c = exCat(l.name); a[c] = (a[c] || 0) + (+l.amt || 0); }); });
+  const out = {};
+  Object.keys(acc).forEach(f => { const tot = Object.values(acc[f]).reduce((x, y) => x + y, 0); if(tot > 1500){ out[f] = {}; Object.keys(acc[f]).forEach(c => { out[f][c] = acc[f][c] / tot; }); } });
+  if(out.jfc) out.ntc = out.jfc;   // NTC is a similar Japanese food-service wholesaler
+  return out;
+}
+function exBuild(){
+  const rec = [], mix = exMixes();
+  const put = (r, cat, amt, how, n, q, sup) => { if(amt) rec.push({s:r.s, w:r.w, m:r.m, cat, amt, how, n:n || '', q:q ?? null, sup:sup || ''}); };
+  const bySupplier = (r, label, amt) => { const f = exFam(label); if(f && mix[f] && !/^cash:/i.test(label)) Object.keys(mix[f]).forEach(c => put(r, c, amt * mix[f][c], 'mix', '', null, label)); else put(r, exSup(label), amt, 'sup', '', null, label); };
+  DC.rows.forEach(r => {
+    if(r.src === 'drive'){ if(!r.x) return; r.x.split(';').forEach(p => { const i = p.lastIndexOf('='); if(i < 1) return; bySupplier(r, p.slice(0, i), +p.slice(i + 1) || 0); }); return; }
+    entriesFor(r.s, weekDays(r.w), ['expense', 'cash', 'card']).filter(e => catInfo(r.s, e.sec, e.cat).counted).forEach(e => {
+      const doc = dgMatch(e), ph = S.items[e.id] && S.items[e.id].lines;
+      const L = doc && doc.d.items && doc.d.items.length ? doc.d.items.map(l => ({n:l.name, q:l.qty, a:+l.amt || 0})) : ph && ph.length ? ph.map(l => ({n:l.item, q:l.qty, a:+l.amt || 0})) : [], sum = L.reduce((a, l) => a + l.a, 0), k = sum > 0 ? e.amt / sum : 0;
+      if(L.length && k >= 0.7 && k <= 1.4) L.forEach(l => put(r, exCat(l.n), l.a * k, 'line', l.n, l.q, e.cat)); else bySupplier(r, e.cat, e.amt);
+    });
+  });
+  return rec;
+}
+function exStack(months, rec){
+  const W = 900, H = 320, L = 54, R = 10, T = 12, B = 34, tot = months.map(m => rec.filter(r => r.m === m && r.amt > 0).reduce((a, r) => a + r.amt, 0));
+  const ax = dcAxis(0, Math.max(...tot, 1)), y = v => T + (H - T - B) * (1 - (v - ax.bot) / (ax.top - ax.bot)), gw = (W - L - R) / months.length, bw = Math.min(70, gw * 0.7);
+  let g = ax.t.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${dcK(v)}</text>`).join('');
+  months.forEach((m, i) => {
+    const cx = L + gw * (i + 0.5); let acc = 0;
+    EX_CATS.forEach(([c, col]) => { const v = rec.filter(r => r.m === m && r.cat === c && r.amt > 0).reduce((a, r) => a + r.amt, 0); if(!(v > 0)) return; const y1 = y(acc + v), y2 = y(acc); g += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(y2 - y1, 0.5).toFixed(1)}" fill="${col}"><title>${esc(c)} · ${DC_MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}: ${money(v)}</title></rect>`; acc += v; });
+    g += `<text x="${cx}" y="${H - 12}" text-anchor="middle" style="font-size:12px;fill:var(--fg)">${DC_MON[+m.slice(5, 7) - 1]} ${m.slice(2, 4)}</text><text x="${cx}" y="${(y(acc) - 4).toFixed(1)}" text-anchor="middle" style="font-size:11px;fill:var(--fg)">${dcK(acc)}</text>`;
+  });
+  return `<svg class="dcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Expenses by category per month">${g}</svg>`;
+}
+function viewExpenseAnalysis(){
+  const REC = exBuild(), ms = dcMonths(), qs = dcPeriods('q'), B = UI.dxB || 'ALL', P = UI.dxP || 'fy';
+  const qd = qs.find(q => q[0] === P), sel = P === 'fy' ? ms : qd ? qd[2] : ms.includes(P) ? [P] : ms, pl = P === 'fy' ? 'FY to date' : qd ? qd[1] : DC_MON[+P.slice(5, 7) - 1] + ' ' + P.slice(0, 4);
+  const inSel = r => sel.includes(r.m), rec = REC.filter(r => inSel(r) && (B === 'ALL' || r.s === B)), sales = dcSum(DC.rows.filter(r => inSel(r) && (B === 'ALL' || r.s === B)), 't');
+  const by = {}; rec.forEach(r => { by[r.cat] = (by[r.cat] || 0) + r.amt; });
+  const total = Object.values(by).reduce((a, b) => a + b, 0), cats = EX_CATS.map(([c, col]) => [c, by[c] || 0, col]).sort((a, b) => b[1] - a[1]);
+  const sumOf = f => cats.filter(x => f(x[0])).reduce((a, x) => a + x[1], 0), food = sumOf(c => EX_FOOD.has(c)), pack = by['Packaging & Takeaway'] || 0, ovh = sumOf(c => EX_OVH.has(c));
+  const how = {line:0, mix:0, sup:0}; rec.forEach(r => { how[r.how] += r.amt; });
+  const kpi = (l, v, sub) => `<div class="kpi"><small>${l}</small><strong>${v}</strong><br><em>${sub}</em></div>`;
+  const kp = `<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${kpi('Total expenses', money(total), pct(total / sales) + ' of sales')}${kpi('Food & drink', money(food), pct(food / sales) + ' of sales')}${kpi('Packaging & takeaway', money(pack), pct(pack / sales) + ' of sales')}${kpi('Rent & services', money(ovh), pct(ovh / sales) + ' of sales')}</div>`;
+  const seg = (act, cur, items) => items.map(([v, l]) => `<button class="dcb" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('');
+  const bar = `<div class="dcbar"><div class="dcgrp"><small>Branch</small>${seg('dxb', B, [['ALL', 'All'], ...DC_ST.map(x => [x[0], x[0]])])}</div><div class="dcgrp"><small>Period</small>${seg('dxp', P, [['fy', 'FY to date'], ...qs.map(q => [q[0], q[1]]), ...ms.map(m => [m, DC_MON[+m.slice(5, 7) - 1]])])}</div></div>`;
+  const cov = total > 0 ? `<p class="dcnote"><b>How accurate is the split?</b> In this view ${pct(how.line / total)} of the money is split from the invoice lines (each line sorted by keyword), ${pct(how.mix / total)} is split using that supplier's usual invoice mix (JFC, NTC, B&amp;E, JNH), and ${pct(how.sup / total)} is put in one category by supplier (for example Pearl = Seafood, Panetta = Produce, Gomaps and Empress = Packaging). Invoice lines exist only from October. July–September come from the Drive files, which only have supplier totals, so they rely on the usual mix. Cash purchases follow their Drive label (Grocery, Liquor…).</p>` : '';
+  const catTab = `<div class="card"><h2>Expenses by category <small>${B === 'ALL' ? 'All branches' : B} · ${pl}</small></h2><div class="scroll"><table><thead><tr><th>Category</th><th class="r">Amount</th><th class="r">% of expenses</th><th class="r">% of sales</th></tr></thead><tbody>${cats.filter(x => x[1] !== 0).map(([c, v, col]) => `<tr><td><i class="dot" style="background:${col}"></i> ${esc(c)}</td><td>${money(v)}</td><td>${pct(v / total)}</td><td>${pct(v / sales)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${money(total)}</b></td><td>100%</td><td><b>${pct(total / sales)}</b></td></tr></tbody></table></div></div>`;
+  const pie = `<div class="card"><h2>Where the money went <small>${B === 'ALL' ? 'All branches' : B} · ${pl}</small></h2><div class="pad">${donut(cats.filter(x => x[1] > 0), 210, dcK(total))}</div></div>`;
+  const st = `<div class="card"><h2>Expense mix per month <small>${B === 'ALL' ? 'All branches' : B} · each colour is a category</small></h2><div class="pad"><div class="dcleg">${EX_CATS.filter(([c]) => REC.some(r => r.cat === c && (B === 'ALL' || r.s === B) && r.amt > 0)).map(([c, col]) => `<span><i style="background:${col}"></i>${esc(c)}</span>`).join('')}</div>${exStack(ms, REC.filter(r => B === 'ALL' || r.s === B))}</div></div>`;
+  const mat = (() => {
+    const cell = (c, s) => { const v = REC.filter(r => inSel(r) && r.cat === c && (s === 'ALL' || r.s === s)).reduce((a, r) => a + r.amt, 0), sl = dcSum(DC.rows.filter(r => inSel(r) && (s === 'ALL' || r.s === s)), 't'); return sl > 0 ? [v / sl, v] : [null, 0]; };
+    const rows = cats.filter(x => x[1] !== 0).map(([c, , col]) => { const vals = DC_ST.map(([s]) => cell(c, s)), mx = Math.max(...vals.map(v => v[0] ?? 0), 0.0001), al = cell(c, 'ALL'); return `<tr><td><i class="dot" style="background:${col}"></i> ${esc(c)}</td>${vals.map(v => v[0] == null ? '<td class="dim">–</td>' : `<td style="background:rgba(217,83,79,${(0.28 * v[0] / mx).toFixed(2)})" title="${money(v[1])}">${(v[0] * 100).toFixed(1)}%</td>`).join('')}<td><b>${al[0] == null ? '–' : (al[0] * 100).toFixed(1) + '%'}</b></td></tr>`; }).join('');
+    return `<div class="card"><h2>Each category as % of sales, by branch <small>${pl} · the darker the cell, the higher that branch is compared with the others · hover for dollars</small></h2><div class="scroll"><table><thead><tr><th>Category</th>${DC_ST.map(([s]) => `<th class="r">${s}</th>`).join('')}<th class="r">All</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  })();
+  const items = {}; rec.filter(r => r.how === 'line').forEach(r => { const k = r.n.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 44); const o = items[k] = items[k] || {n:r.n.trim().slice(0, 44), cat:r.cat, amt:0, q:0}; o.amt += r.amt; o.q += +r.q || 0; });
+  const top = Object.values(items).sort((a, b) => b.amt - a.amt).slice(0, 15);
+  const topT = top.length ? `<div class="card"><h2>Biggest items bought <small>${B === 'ALL' ? 'All branches' : B} · ${pl} · from invoice lines (October onward)</small></h2><div class="scroll"><table><thead><tr><th>Item</th><th>Category</th><th class="r">Spent</th><th class="r">% of expenses</th></tr></thead><tbody>${top.map(o => `<tr><td>${esc(o.n)}</td><td><i class="dot" style="background:${EX_COL[o.cat]}"></i> ${esc(o.cat)}</td><td>${money(o.amt)}</td><td>${pct(o.amt / total)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  return `<h2 style="margin:28px 0 10px">Expense analysis</h2>${bar}${kp}${cov}<div class="dctwo">${pie}${catTab}</div>${st}${mat}${topT}`;
 }
 
 /* events */
@@ -1983,6 +2081,8 @@ document.addEventListener('click', ev => {
   else if(a === 'intread'){ if(t.disabled) return; inRead(t.dataset.br, t.dataset.kind); return; }
   else if(a === 'dcp'){ UI.dcP = t.dataset.v; }
   else if(a === 'dcm'){ UI.dcM = t.dataset.v; }
+  else if(a === 'dxb'){ UI.dxB = t.dataset.v; }
+  else if(a === 'dxp'){ UI.dxP = t.dataset.v; }
   else if(a === 'stpent'){ UI.stpEnt = t.dataset.v; }
   else if(a === 'stf'){ UI.stF = t.dataset.v; }
   else if(a === 'stshow'){ UI.stShow = UI.stShow || {}; UI.stShow[t.dataset.k] = !UI.stShow[t.dataset.k]; }
