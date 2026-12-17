@@ -1857,15 +1857,36 @@ function viewAccess(){
 /* ---- Data Center (admin): FY 2026-27 by branch. Weekly figures live in the sheet tab "datacenter" (read from the Drive 26-27FY monthly files), served to admins only by the backend ---- */
 let DC = {rows:[], from:'', to:''};
 function dcBuild(){
-  const rows = (S.dc || []).map(r => ({w:String(r.week).slice(0, 10), m:String(r.month).slice(0, 7), s:String(r.br), t:+r.total || 0, c:+r.card || 0, h:+r.cash || 0, e:+r.expense || 0, g:+r.wage || 0, n:+r.net || 0})).sort((a, b) => a.w < b.w ? -1 : a.w > b.w ? 1 : 0);
-  return {rows, from:rows.length ? rows[0].w : '', to:rows.length ? rows[rows.length - 1].w : ''};
+  const rows = (S.dc || []).map(r => ({w:String(r.week).slice(0, 10), m:String(r.month).slice(0, 7), s:String(r.br), t:+r.total || 0, c:+r.card || 0, h:+r.cash || 0, e:+r.expense || 0, g:+r.wage || 0, n:+r.net || 0, src:'drive'}));
+  const have = new Set(rows.map(r => r.s + '|' + r.w)), lastDrive = rows.length ? rows.reduce((a, r) => r.w > a ? r.w : a, '') : '', today = new Date().toISOString().slice(0, 10);
+  let miss = 0;
+  BR.forEach(b => {
+    if(!DC_ST.some(x => x[0] === b) || !S.cats[b]) return;
+    const wset = new Set(S.entries.filter(e => e.br === b && e.sec === 'sales').map(e => monday(e.date)));
+    [...wset].sort().forEach(ws => {
+      if(ws <= lastDrive || have.has(b + '|' + ws) || addDays(ws, 6) >= today) return;   // only weeks after the Drive files, and only finished weeks
+      const c = calc(b, ws), t = c.t; if(!(t.sales > 0)) return;
+      const sumS = f => entriesFor(b, c.days, ['sales']).filter(e => f(e.cat) && catInfo(b, 'sales', e.cat).counted).reduce((a, e) => a + e.amt, 0);
+      if(!t.hasWage || !t.hasExp) miss++;
+      rows.push({w:ws, m:ws.slice(0, 7), s:b, t:t.sales, c:sumS(l => /^card/i.test(l)), h:sumS(l => /^cash/i.test(l)), e:t.exp, g:t.wage, n:t.sales - t.exp - t.wage, src:'ledger', inc:!t.hasWage || !t.hasExp});
+    });
+  });
+  rows.sort((a, b) => a.w < b.w ? -1 : a.w > b.w ? 1 : 0);
+  return {rows, from:rows.length ? rows[0].w : '', to:rows.length ? rows[rows.length - 1].w : '', lastDrive, miss};
 }
 const DC_ST = [['WT', 'Waterloo', '#4c82f7'], ['LE', 'Leichhardt', '#3fb68b'], ['BO', 'Bowral', '#f2b84b'], ['GN', 'Glenorie', '#f1706a'], ['TM', 'Turramurra', '#8b6fd6'], ['CT', 'Campbelltown', '#3fb3cb']];
 const DC_MET = [['t', 'Total sales'], ['c', 'Card sales'], ['h', 'Cash sales'], ['e', 'Expenses'], ['g', 'Wages'], ['n', 'Net profit']];
-const DC_MN = {'2026-07':'Jul 2026', '2026-08':'Aug 2026', '2026-09':'Sep 2026', '2026-10':'Oct 2026'};
+const DC_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dcMonths = () => [...new Set(DC.rows.map(r => r.m))].sort();
+const dcFY = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); return mo >= 7 ? y : y - 1; };
+const dcQ = m => { const mo = +m.slice(5, 7); return Math.floor(((mo + 5) % 12) / 3) + 1; };
 function dcPeriods(p){
-  if(p === 'q') return [['Q1', 'Q1 Jul–Sep', ['2026-07', '2026-08', '2026-09']], ['Q2', 'Q2 Oct–Dec', ['2026-10']]];
-  return Object.keys(DC_MN).map(m => [m, DC_MN[m], [m]]);
+  const ms = dcMonths();
+  if(p === 'q'){
+    const qs = [...new Set(ms.map(m => dcFY(m) + 'Q' + dcQ(m)))];
+    return qs.map(k => { const fy = k.slice(0, 4), q = +k.slice(5), mm = ms.filter(m => dcFY(m) == fy && dcQ(m) === q), a = DC_MON[+mm[0].slice(5, 7) - 1], z = DC_MON[+mm[mm.length - 1].slice(5, 7) - 1]; return [k, 'Q' + q + ' ' + (a === z ? a : a + '–' + z), mm]; });
+  }
+  return ms.map(m => [m, DC_MON[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4), [m]]);
 }
 const dcSum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
 function dcVal(s, months, k){ const rs = DC.rows.filter(r => r.s === s && months.includes(r.m)); return rs.length ? dcSum(rs, k) : null; }
@@ -1913,10 +1934,10 @@ function viewDataCenter(){
   const seg = (act, cur, items) => items.map(([v, l]) => `<button class="dcb" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('');
   const bar = `<div class="dcbar"><div class="dcgrp"><small>Period</small>${seg('dcp', P, [['m', 'Monthly'], ['q', 'Quarterly']])}</div><div class="dcgrp"><small>Measure</small>${seg('dcm', K, DC_MET)}</div></div>`;
   const leg = `<div class="dcleg">${DC_ST.map(([s, nm, col]) => `<span><i style="background:${col}"></i>${s} ${nm}</span>`).join('')}</div>`;
-  const note = `<p class="dcnote">Source: Drive folder 26-27FY (monthly Integrated Sales Report files), weeks starting ${fd(DC.from)} to ${fd(DC.to)} (${wks} weeks). Each week sits in the month file it was recorded in, so Oct 2026 / Q2 is only one week so far. Turramurra (TM) starts the week of 31/08. Card and cash do not add up to total sales because delivery, school and voucher sales are also in the total. Net profit is the sheet's Net Sales (sales less expenses less wages).</p>`;
+  const note = `<p class="dcnote">Weeks starting ${fd(DC.from)} to ${fd(DC.to)} (${wks} weeks). Up to w/c ${fd(DC.lastDrive)} the figures come from the Drive 26-27FY monthly sales reports; later finished weeks come from the ledger entries and wages. Each week sits in the month of its Monday (the first week, 29/06, sits in July). Turramurra (TM) starts the week of 31/08. Card and cash do not add up to total sales because delivery, school and voucher sales are also in the total. Net profit = sales less expenses less wages.${DC.miss ? ` <b>${DC.miss} ledger branch-week(s) still have no wages or no expenses entered, so their net profit is overstated for now.</b>` : ''}</p>`;
   const cell = v => v == null ? '<td class="dim">–</td>' : `<td class="${v < 0 ? 'neg' : ''}">${money(v)}</td>`;
   const t1 = `<div class="card"><h2>${kn} by branch <small>${P === 'q' ? 'Quarterly' : 'Monthly'}</small></h2><div class="scroll"><table><thead><tr><th>Branch</th>${per.map(p => `<th class="r">${p[1]}</th>`).join('')}<th class="r">FY to date</th></tr></thead><tbody>
-    ${DC_ST.map(([s, nm]) => `<tr><td><b>${s}</b> ${nm}</td>${per.map(p => cell(dcVal(s, p[2], K))).join('')}${cell(dcVal(s, Object.keys(DC_MN), K))}</tr>`).join('')}
+    ${DC_ST.map(([s, nm]) => `<tr><td><b>${s}</b> ${nm}</td>${per.map(p => cell(dcVal(s, p[2], K))).join('')}${cell(dcVal(s, dcMonths(), K))}</tr>`).join('')}
     <tr><td><b>All branches</b></td>${per.map(p => cell(dcSum(DC.rows.filter(r => p[2].includes(r.m)), K))).join('')}${cell(T[K])}</tr></tbody></table></div></div>`;
   const t2 = `<div class="card"><h2>All measures, FY to date <small>Per branch</small></h2><div class="scroll"><table><thead><tr><th>Branch</th>${DC_MET.map(m => `<th class="r">${m[1]}</th>`).join('')}<th class="r">Net %</th></tr></thead><tbody>
     ${DC_ST.map(([s, nm]) => { const rs = DC.rows.filter(r => r.s === s), t = dcSum(rs, 't'); return `<tr><td><b>${s}</b> ${nm}</td>${DC_MET.map(m => cell(dcSum(rs, m[0]))).join('')}<td>${pct(dcSum(rs, 'n') / t)}</td></tr>`; }).join('')}
