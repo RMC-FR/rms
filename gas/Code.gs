@@ -203,7 +203,7 @@ function load_(me) {
 function bankRecon_() {
   const ss = SpreadsheetApp.openById(P_().getProperty('SSID')), tz = Session.getScriptTimeZone();
   const grab = n => { const sh = ss.getSheetByName(n); if (!sh || sh.getLastRow() < 1) return []; return sh.getDataRange().getValues().map(r => r.map(v => v instanceof Date ? Utilities.formatDate(v, tz, 'dd/MM/yyyy') : v)); };
-  return { recon: grab('recon_ct'), lines: grab('bank_ct'), report: grab('report_ct'), gn: { recon: grab('recon_gn'), lines: grab('bank_gn'), report: grab('report_gn') } };
+  return { recon: grab('recon_ct'), lines: grab('bank_ct'), report: grab('report_ct'), gn: { recon: grab('recon_gn'), lines: grab('bank_gn'), report: grab('report_gn') }, le: { recon: grab('recon_le'), lines: grab('bank_le'), report: grab('report_le') } };
 }
 /* Staff personal, tax, bank, visa and super details (admin only). Lives only in the sheet. */
 function staffOf_() {
