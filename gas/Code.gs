@@ -195,8 +195,15 @@ function load_(me) {
     wages: me.role === 'admin' ? wagesOf_(me) : [], hiddenWage: me.role === 'admin' ? hiddenWage_(me) : [], costs: me.role === 'admin' ? read_('costs').map(c => ({ week: String(c.week), br: String(c.br), rent: Number(c.rent) || 0, leave: Number(c.leave) || 0, super: Number(c.super) || 0, note: String(c.note || '') })) : [],
     shifts: me.role === 'admin' ? read_('shifts').map(x => ({ week: String(x.week), br: String(x.br), name: String(x.name), json: String(x.json || '') })) : [],
     datacenter: me.role === 'admin' ? read_('datacenter').map(r => ({ week: String(r.week), month: String(r.month), br: String(r.br), total: Number(r.total), card: Number(r.card), cash: Number(r.cash), expense: Number(r.expense), wage: Number(r.wage), net: Number(r.net), cats: String(r.cats || '') })) : [],
+    bankrecon: me.role === 'admin' ? bankRecon_() : null,
     deductions: me.role === 'admin' ? read_('deductions').map(d => ({ week: String(d.week), br: String(d.br), name: String(d.name), amount: Number(d.amount), apply_week: String(d.apply_week), status: String(d.status), note: String(d.note) })) : []
   };
+}
+/* Bank reconciliation (admin only): raw rows of the sheet tabs recon_ct (sectioned summary) and bank_ct (bank lines). Read-only, kept apart from the sales data. */
+function bankRecon_() {
+  const ss = SpreadsheetApp.openById(P_().getProperty('SSID')), tz = Session.getScriptTimeZone();
+  const grab = n => { const sh = ss.getSheetByName(n); if (!sh || sh.getLastRow() < 1) return []; return sh.getDataRange().getValues().map(r => r.map(v => v instanceof Date ? Utilities.formatDate(v, tz, 'dd/MM/yyyy') : v)); };
+  return { recon: grab('recon_ct'), lines: grab('bank_ct') };
 }
 /* Staff personal, tax, bank, visa and super details (admin only). Lives only in the sheet. */
 function staffOf_() {

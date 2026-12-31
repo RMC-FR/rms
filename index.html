@@ -281,7 +281,7 @@ function applyLoad(j){
   BR = Object.keys(DATA).sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99 || a.localeCompare(b));
   S = {entries:j.entries.map(e => ({id:e.id, br:e.br, date:e.date, sec:e.sec, cat:e.cat, amt:Number(e.amt), ref:e.ref || '', note:e.note || '', file:e.file || ''})), cats:{}, items:{}};
   (j.items || []).forEach(it => S.items[it.entry] = {br:it.br, date:it.date, supplier:it.supplier, lines:it.lines});
-  S.pending = j.pending || []; S.staff = j.staff || []; S.pay = j.pay || {payees:[], payers:[]}; S.checks = {}; S.inv = {}; (j.checks || []).forEach(c => { if(c.amt !== null && c.amt !== undefined) S.checks[c.id] = c.amt; S.inv[c.id] = {phys:!!c.phys, digital:c.digital === null || c.digital === undefined ? null : c.digital, acc:!!c.acc, pstat:c.pstat || '', dstat:c.dstat || '', log:c.log || ''}; }); S.digital = j.digital || []; S._dg = null; S.wages = j.wages || []; S.shifts = (j.shifts || []).map(x => { let d = {}; try{ d = JSON.parse(x.json); }catch(e){} return {week:String(x.week), br:x.br, name:x.name, days:d}; }); applyAwards(); S.hiddenWage = {}; (j.hiddenWage || []).forEach(h => S.hiddenWage[h.br + '|' + h.week] = h.cost); S.deductions = j.deductions || []; S.costs = j.costs || []; S.dc = j.datacenter || [];
+  S.pending = j.pending || []; S.staff = j.staff || []; S.pay = j.pay || {payees:[], payers:[]}; S.checks = {}; S.inv = {}; (j.checks || []).forEach(c => { if(c.amt !== null && c.amt !== undefined) S.checks[c.id] = c.amt; S.inv[c.id] = {phys:!!c.phys, digital:c.digital === null || c.digital === undefined ? null : c.digital, acc:!!c.acc, pstat:c.pstat || '', dstat:c.dstat || '', log:c.log || ''}; }); S.digital = j.digital || []; S._dg = null; S.wages = j.wages || []; S.shifts = (j.shifts || []).map(x => { let d = {}; try{ d = JSON.parse(x.json); }catch(e){} return {week:String(x.week), br:x.br, name:x.name, days:d}; }); applyAwards(); S.hiddenWage = {}; (j.hiddenWage || []).forEach(h => S.hiddenWage[h.br + '|' + h.week] = h.cost); S.deductions = j.deductions || []; S.costs = j.costs || []; S.dc = j.datacenter || []; S.bank = j.bankrecon || null;
   BR.forEach(b => S.cats[b] = []);
   j.cats.forEach(c => (S.cats[c.br] = S.cats[c.br] || []).push({sec:c.sec, label:c.label, counted:c.counted, ...(c.sec === 'cash' ? {grp:c.grp || ''} : {})}));
   SNAP = {e:new Map(S.entries.map(e => [e.id, pack(e)])), c:new Map(), i:new Map(Object.entries(S.items).map(([k, v]) => [+k, JSON.stringify(v)]))};
@@ -332,9 +332,9 @@ const allowed = () => user().role === 'admin' ? BR : [user().branch];
 function ensureBranch(){
   if(user().role !== 'admin') UI.branch = allowed()[0];
   if(user().role !== 'admin' && UI.tab === 'wage') UI.tab = 'home';
-  else if(UI.branch === 'ALL' && !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access', 'datacenter'].includes(UI.tab)) UI.tab = 'summary';
-  else if(UI.branch !== 'ALL' && (UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'access')) UI.tab = 'summary';
-  if((UI.tab === 'access' || UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'invpay') && user().role !== 'admin') UI.tab = 'summary';
+  else if(UI.branch === 'ALL' && !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access', 'datacenter', 'bankrecon'].includes(UI.tab)) UI.tab = 'summary';
+  else if(UI.branch !== 'ALL' && (UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'bankrecon' || UI.tab === 'access')) UI.tab = 'summary';
+  if((UI.tab === 'access' || UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'bankrecon' || UI.tab === 'invpay') && user().role !== 'admin') UI.tab = 'summary';
   if(UI.branch === 'ALL' && UI.tab === 'invpay') UI.tab = 'summary';
 }
 
@@ -390,10 +390,10 @@ function render(){
     ${UI.syncErr ? `<div class="syncerr" role="alert"><span><b>Changes are not saved yet:</b> ${esc(UI.syncErr)}</span><button class="btn sm" data-act="retry">Retry</button></div>` : ''}
     ${chips ? `<div class="chips">${chips}</div>` : ''}
     ${u.role !== 'admin' && UI.tab !== 'import' && UI.tab !== 'home' ? `<div class="adminrow">${dkUploadBtn()}${upUploadBtn()}</div>` : ''}
-    ${u.role === 'admin' && UI.branch === 'ALL' ? `<div class="adminrow"><button class="cwbtn" data-act="tab" data-v="cashwage" aria-pressed="${UI.tab === 'cashwage'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Cash Wage<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="stppay" aria-pressed="${UI.tab === 'stppay'}">STP wages for payment<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="staff" aria-pressed="${UI.tab === 'staff'}">Staff details<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="award" aria-pressed="${UI.tab === 'award'}">Award calculator<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="mgrpw" aria-pressed="${UI.tab === 'mgrpw'}">Passwords<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="datacenter" aria-pressed="${UI.tab === 'datacenter'}">Data Center<span class="cwsub">Admin only</span></button></div>` : ''}
+    ${u.role === 'admin' && UI.branch === 'ALL' ? `<div class="adminrow"><button class="cwbtn" data-act="tab" data-v="cashwage" aria-pressed="${UI.tab === 'cashwage'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Cash Wage<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="stppay" aria-pressed="${UI.tab === 'stppay'}">STP wages for payment<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="staff" aria-pressed="${UI.tab === 'staff'}">Staff details<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="award" aria-pressed="${UI.tab === 'award'}">Award calculator<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="mgrpw" aria-pressed="${UI.tab === 'mgrpw'}">Passwords<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="datacenter" aria-pressed="${UI.tab === 'datacenter'}">Data Center<span class="cwsub">Admin only</span></button><button class="cwbtn" data-act="tab" data-v="bankrecon" aria-pressed="${UI.tab === 'bankrecon'}">Bank Recon<span class="cwsub">Admin only</span></button></div>` : ''}
     <div class="tabs" role="tablist">${tabs}</div>
     ${UI.modal ? modalHtml() : ''}
-    ${UI.tab === 'home' ? viewHome() : UI.tab === 'daily' ? viewDaily() : UI.tab === 'import' ? viewImport() : UI.tab === 'summary' ? viewSummary() : UI.tab === 'sheet' ? sheetBlank(viewSheet()) : UI.tab === 'invpay' ? viewInvPay() : UI.tab === 'wage' ? viewWage() : UI.tab === 'cashwage' ? viewCashWage() : UI.tab === 'stppay' ? viewStpPay() : UI.tab === 'staff' ? viewStaff() : UI.tab === 'award' ? `<div class="awardwrap">${ffcCard()}</div>` : UI.tab === 'mgrpw' ? viewMgrPw() : UI.tab === 'datacenter' ? viewDataCenter() : viewAccess()}`;
+    ${UI.tab === 'home' ? viewHome() : UI.tab === 'daily' ? viewDaily() : UI.tab === 'import' ? viewImport() : UI.tab === 'summary' ? viewSummary() : UI.tab === 'sheet' ? sheetBlank(viewSheet()) : UI.tab === 'invpay' ? viewInvPay() : UI.tab === 'wage' ? viewWage() : UI.tab === 'cashwage' ? viewCashWage() : UI.tab === 'stppay' ? viewStpPay() : UI.tab === 'staff' ? viewStaff() : UI.tab === 'award' ? `<div class="awardwrap">${ffcCard()}</div>` : UI.tab === 'mgrpw' ? viewMgrPw() : UI.tab === 'datacenter' ? viewDataCenter() : UI.tab === 'bankrecon' ? viewBankRecon() : viewAccess()}`;
   const tw = document.createTreeWalker($('#app'), NodeFilter.SHOW_TEXT), negs = [];
   while(tw.nextNode()){ const n = tw.currentNode, p = n.parentElement; if(p && !/^(SCRIPT|STYLE|TEXTAREA|OPTION|BUTTON|TITLE)$/.test(p.tagName) && /^\s*[-−–]\s*\$?\d[\d,]*(\.\d+)?\s*%?\s*$/.test(n.nodeValue)) negs.push(p); }
   negs.forEach(p => p.classList.add('neg'));
@@ -1983,6 +1983,30 @@ function viewDataCenter(){
     <div class="card"><h2>${kn}, week by week <small>Each line is one branch</small></h2><div class="pad">${leg}${dcLines(K)}</div></div>${dcRatioCard(per, 'g', 'Wages as % of sales')}${dcRatioCard(per, 'e', 'Expenses as % of sales')}${t1}${t2}${pies}${viewExpenseAnalysis()}`;
 }
 
+
+/* ---- Bank Recon (admin): T81CT bank statement vs ledger. Read-only copy of the sheet tabs recon_ct (summary) and bank_ct (bank lines). Separate from the sales sections ---- */
+function viewBankRecon(){
+  const B = S.bank;
+  if(!B || !B.recon || !B.recon.length) return '<div class="card"><div class="empty">No bank reconciliation yet. The sheet needs the "recon_ct" and "bank_ct" tabs, and the Apps Script backend must be updated and redeployed (gas/Code.gs).</div></div>';
+  const cell = v => { if(v === '' || v === null || v === undefined) return ''; if(typeof v === 'number') return `<span class="${v < 0 ? 'neg' : ''}">${new Intl.NumberFormat('en-AU', {minimumFractionDigits:2, maximumFractionDigits:2}).format(v)}</span>`; const t = String(v); return /^-\d+(\.\d+)?$/.test(t) ? `<span class="neg">${esc(t)}</span>` : esc(t); };
+  const rows = B.recon.map(r => { const a = r.slice(); while(a.length && (a[a.length - 1] === '' || a[a.length - 1] === null)) a.pop(); return a; });
+  const out = []; let cur = null;
+  rows.forEach(r => {
+    if(!r.length){ cur = null; return; }
+    const head = r.length === 1 && /^[A-G]\d?\.\s/.test(String(r[0]));
+    if(head){ cur = {title:String(r[0]), rows:[], notes:[]}; out.push(cur); return; }
+    if(!cur){ cur = {title:'', rows:[], notes:[]}; out.push(cur); }
+    if(r.length === 1) cur.notes.push(String(r[0])); else cur.rows.push(r);
+  });
+  const sec = s => {
+    const w = Math.max(0, ...s.rows.map(r => r.length)), hdr = s.rows.length && s.rows[0].every(v => typeof v === 'string' && !/^-?[\d.,]+$/.test(v)) ? s.rows[0] : null, body = hdr ? s.rows.slice(1) : s.rows;
+    return `<div class="card">${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.notes.length ? `<div class="hint" style="padding:10px 14px">${s.notes.map(esc).join('<br>')}</div>` : ''}${s.rows.length ? `<div class="scroll"><table>${hdr ? `<thead><tr>${hdr.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${Array.from({length:w}, (_, i) => `<td>${cell(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  };
+  const L = (B.lines || []).slice(1), cls = UI.bkC || 'all', classes = [...new Set(L.map(r => String(r[5] || '')).filter(Boolean))].sort(), shown = L.filter(r => cls === 'all' || r[5] === cls);
+  const dsum = shown.reduce((a, r) => a + (+r[3] || 0), 0), csum = shown.reduce((a, r) => a + (+r[4] || 0), 0);
+  const lines = `<div class="card"><h2>Bank lines <small>${shown.length} lines · out ${money(dsum)} · in ${money(csum)}</small></h2><div class="adminrow" style="padding:10px 14px"><button class="btn sm" data-act="bkc" data-v="all" aria-pressed="${cls === 'all'}">All</button>${classes.map(c => `<button class="btn sm" data-act="bkc" data-v="${esc(c)}" aria-pressed="${cls === c}">${esc(c)}</button>`).join('')}</div><div class="scroll"><table><thead><tr><th>Date</th><th>Narrative</th><th>Debit</th><th>Credit</th><th>Class</th><th>Supplier</th></tr></thead><tbody>${shown.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[2])}</td><td>${r[3] === '' ? '' : cell(+r[3])}</td><td>${r[4] === '' ? '' : cell(+r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[7])}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="hint" style="margin:0 0 16px">T81CT (Campbelltown) bank account vs ledger. Read-only copy of the sheet tabs <b>recon_ct</b> and <b>bank_ct</b>. Kept separate from the sales report sections and not part of any overview total.</div>${out.map(sec).join('')}${lines}`;
+}
 /* ---- Data Center: expense analysis by category. Invoice lines are sorted by keyword; Drive weeks (Jul–Sep) are supplier totals, split with each supplier's usual invoice mix ---- */
 const EX_CATS = [['Seafood', '#3b7dd8'], ['Meat & Poultry', '#d9534f'], ['Produce (Fruit & Veg)', '#4caf6a'], ['Rice, Nori & Noodles', '#e8b84a'], ['Sauces, Seasoning & Staples', '#c77b30'], ['Eggs, Oil & Dairy', '#d8cd6a'], ['Frozen & Other Grocery', '#8aa0b8'], ['Packaging & Takeaway', '#9b6bd1'], ['Cleaning & Hygiene', '#46b5c4'], ['Beverages', '#5fc2a0'], ['Liquor', '#a5486b'], ['Supermarket & Cash buys', '#e58fb0'], ['Equipment & Repairs', '#7a7f87'], ['Rent & Occupancy', '#2f4b7c'], ['Services & Waste', '#6f8f4f'], ['Delivery & Levies', '#b9a27a'], ['Other', '#b4b4b4']];
 const EX_COL = Object.fromEntries(EX_CATS), EX_FOOD = new Set(['Seafood', 'Meat & Poultry', 'Produce (Fruit & Veg)', 'Rice, Nori & Noodles', 'Sauces, Seasoning & Staples', 'Eggs, Oil & Dairy', 'Frozen & Other Grocery', 'Beverages', 'Liquor', 'Supermarket & Cash buys']), EX_OVH = new Set(['Rent & Occupancy', 'Services & Waste']);
@@ -2089,7 +2113,8 @@ function readDraft(){
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if(!t || t.tagName === 'SELECT') return; const a = t.dataset.act;
-  if(a === 'branch'){ UI.branch = t.dataset.v; if(UI.branch === 'ALL' ? !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access', 'datacenter'].includes(UI.tab) : UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'access') UI.tab = 'summary'; UI.editId = null; UI.draft = {}; window.scrollTo(0, 0); }
+  if(a === 'bkc'){ UI.bkC = t.dataset.v; render(); return; }
+  if(a === 'branch'){ UI.branch = t.dataset.v; if(UI.branch === 'ALL' ? !['summary', 'cashwage', 'stppay', 'staff', 'award', 'mgrpw', 'access', 'datacenter', 'bankrecon'].includes(UI.tab) : UI.tab === 'cashwage' || UI.tab === 'stppay' || UI.tab === 'staff' || UI.tab === 'award' || UI.tab === 'mgrpw' || UI.tab === 'datacenter' || UI.tab === 'bankrecon' || UI.tab === 'access') UI.tab = 'summary'; UI.editId = null; UI.draft = {}; window.scrollTo(0, 0); }
   else if(a === 'intrefresh'){ UI.intake = null; }
   else if(a === 'intread'){ if(t.disabled) return; inRead(t.dataset.br, t.dataset.kind); return; }
   else if(a === 'dcp'){ UI.dcP = t.dataset.v; }
